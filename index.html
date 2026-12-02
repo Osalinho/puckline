@@ -735,6 +735,30 @@
   .ilu-rec b{margin-left:auto; font-family:'JetBrains Mono',monospace;}
   .ilu-rec small{color:var(--muted); font-size:10.5px; width:100%; text-align:right;}
   .ilu-per{display:flex; flex-wrap:wrap; gap:6px 16px; padding:6px 14px 10px; font-size:11.5px; color:var(--muted); background:var(--surface2);}
+  .tst-grade.weak, .u2-g.weak{opacity:.5; filter:saturate(.4);}
+  .cmb-row-grid, .tst-row{position:relative; padding-right:40px !important;}
+  .cp-add{position:absolute; right:8px; top:50%; transform:translateY(-50%); width:24px; height:24px; border-radius:50%; border:1px solid var(--border); background:var(--surface2); color:var(--amber); font-size:16px; font-weight:700; line-height:1; cursor:pointer; padding:0; display:flex; align-items:center; justify-content:center; z-index:3;}
+  .cp-add:hover{border-color:var(--amber);}
+  .cp-add.on{background:var(--amber); color:#1A1200; border-color:var(--amber);}
+  #cpFab{position:fixed; right:16px; bottom:18px; z-index:90; height:46px; min-width:46px; padding:0 14px; border-radius:23px; border:1px solid var(--border); background:var(--surface2); color:var(--text); font-size:18px; cursor:pointer; box-shadow:0 8px 24px rgba(0,0,0,.45); display:flex; align-items:center; gap:6px;}
+  #cpFab span{font-family:'JetBrains Mono',monospace; font-weight:700; font-size:13px; color:var(--muted);}
+  #cpFab.has{border-color:var(--amber);} #cpFab.has span{color:var(--amber);}
+  body.ui2m #cpFab{bottom:84px;}
+  .cp-overlay{position:fixed; inset:0; background:rgba(0,0,0,.6); z-index:300; display:none; align-items:flex-end; justify-content:flex-end; padding:16px;}
+  .cp-overlay.open{display:flex;}
+  .cp-box{background:var(--surface); border:1px solid var(--border); border-radius:14px; width:min(440px,100%); max-height:86vh; display:flex; flex-direction:column; overflow:hidden;}
+  .cp-head{display:flex; align-items:center; gap:10px; padding:14px 16px; border-bottom:1px solid var(--border);} .cp-head span{color:var(--muted); font-size:12px;} .cp-x{margin-left:auto; background:none; border:none; color:var(--muted); font-size:16px; cursor:pointer;}
+  .cp-list{overflow-y:auto; flex:1;}
+  .cp-row{display:flex; align-items:center; gap:10px; padding:10px 14px; border-bottom:1px solid var(--surface2); border-left:3px solid transparent;}
+  .cp-row.ok{border-left-color:var(--teal); background:rgba(47,191,160,.07);} .cp-row.no{border-left-color:var(--red); background:rgba(224,90,90,.06);}
+  .cp-lg{font-size:9px; font-weight:700; color:#0A0E1A; border-radius:4px; padding:2px 5px; flex-shrink:0;}
+  .cp-m{flex:1; min-width:0; display:flex; flex-direction:column; font-size:12.5px;} .cp-m small{color:var(--muted); font-size:10.5px;}
+  .cp-p{font-family:'JetBrains Mono',monospace; font-weight:700; font-size:12.5px; color:var(--amber);}
+  .cp-res.ok{color:var(--teal);} .cp-res.no{color:var(--red);}
+  .cp-del{background:none; border:none; color:var(--muted); cursor:pointer; font-size:13px;}
+  .cp-empty{padding:28px 18px; text-align:center; color:var(--muted); font-size:13px; line-height:1.5;}
+  .cp-sum{padding:12px 16px; border-top:1px solid var(--border); font-size:12.5px; line-height:1.6;} .cp-sum small{color:var(--muted);}
+  .cp-actions{display:flex; gap:8px; padding:0 16px 14px;} .cp-actions button{flex:1; background:var(--amber); color:#1A1200; border:none; font-weight:700; font-size:12px; padding:10px; border-radius:8px; cursor:pointer; font-family:'Space Grotesk',sans-serif;} .cp-actions button.ghost{background:transparent; color:var(--muted); border:1px solid var(--border);}
   .ov-switch{margin-top:10px; width:fit-content;}
   .ilu-grid{width:100%; border-collapse:separate; border-spacing:3px; font-size:11.5px;}
   .ilu-grid th{font-family:'Space Grotesk',sans-serif; font-weight:600; color:var(--muted); font-size:10.5px; padding:4px 3px; text-align:center;}
@@ -871,6 +895,9 @@
     <div>Dane: 24score.com · próg over 1,5 gola w 1. tercji · prognoza to model statystyczny, nie porada bukmacherska</div>
   </footer>
 </div>
+
+<button id="cpFab" type="button" title="Kupon" aria-label="Kupon">🧾<span id="cpCount">0</span></button>
+<div class="cp-overlay" id="cpOverlay"><div class="cp-box" id="cpBox"></div></div>
 
 <div class="modal-overlay" id="syncModalOverlay">
   <div class="modal-box">
@@ -1883,6 +1910,7 @@ document.querySelectorAll('#mainNav button').forEach(btn=>{
 
 function renderAll(){
   ovSync();
+  setTimeout(()=>{ try{ cpRefresh(); }catch(e){} }, 0);
   renderHeader();
   if(currentLeague === '__PLAYNOW__'){
     renderPlayNow();
@@ -2110,7 +2138,7 @@ function pickTop5(matches, cutoff){
 
 // ---------- Tryb OVER 0,5 w 1. tercji (przełącznik pod logo; działa w TERMINARZU, WYNIKACH i ILUMINATI) ----------
 let OV_MODE = 'o15', OV_APPLIED = false;
-const OV_TABS = ['__PLAYNOW__','__WYNIKIALL__','__ILU__'];
+const OV_TABS = ['__PLAYNOW__','__WYNIKIALL__','__ILU__','__TEST__'];
 function ovEach(fn){
   Object.keys(DATA.leagues).forEach(lg=>{
     Object.values(DATA.leagues[lg].seasons).forEach(se=>{
@@ -2163,10 +2191,10 @@ function ovRelabelNode(root){
   nodes.forEach(n=>{ if(/[Oo]ver 1,5/.test(n.nodeValue)) n.nodeValue = n.nodeValue.replace(/([Oo]ver )1,5/g, '$10,5'); });
   if(root.querySelectorAll) root.querySelectorAll('[title*="1,5"]').forEach(e=>{ e.title = e.title.replace(/([Oo]ver )1,5/g, '$10,5'); });
 }
-function ovRelabelAll(){ ['playnow','wynikiall','ilu'].forEach(id=>ovRelabelNode(document.getElementById(id))); ovRelabelNode(document.getElementById('subtitle')); }
+function ovRelabelAll(){ ['playnow','wynikiall','ilu','test'].forEach(id=>ovRelabelNode(document.getElementById(id))); ovRelabelNode(document.getElementById('subtitle')); }
 (function(){
   const cb = muts=>{ if(!OV_APPLIED) return; muts.forEach(mu=>{ if(mu.type==='characterData') ovRelabelNode(mu.target.parentNode); else mu.addedNodes.forEach(n=>{ if(n.nodeType===1) ovRelabelNode(n); else if(n.nodeType===3 && n.parentNode) ovRelabelNode(n.parentNode); }); }); };
-  ['playnow','wynikiall','ilu','subtitle'].forEach(id=>{ const el = document.getElementById(id); if(el) new MutationObserver(cb).observe(el, {childList:true, subtree:true, characterData:true}); });
+  ['playnow','wynikiall','ilu','test','subtitle'].forEach(id=>{ const el = document.getElementById(id); if(el) new MutationObserver(cb).observe(el, {childList:true, subtree:true, characterData:true}); });
   document.querySelectorAll('#ovSwitch button').forEach(b=>b.addEventListener('click', ()=>{ OV_MODE = b.dataset.ov; renderAll(); }));
 })();
 function updateOvSwitch(){
@@ -2529,6 +2557,8 @@ const CHANGELOG = [
     date: '03.11.2026',
     title: 'Nowa zakładka DO WPISANIA + korekta ocen A–D po 2 miesiącach sezonu',
     items: [
+      'Kupon: przycisk + przy meczu w Terminarzu i FIX dodaje typ do kuponu (pływający przycisk 🧾 otwiera okienko): lista typów z prognozą, łączna szansa i kurs fair, kopiowanie kuponu jako tekst, ✔/✘ po rozegraniu; zapis w przeglądarce',
+      'FIX: oceny A–D liczone osobno dla każdej ligi (A = najlepsze ~16% meczów ligi, B = kolejne 16%, C = 28%, D = reszta); ligi, w których ocena nie rozróżnia jeszcze meczów (AUC < 54%), mają ocenę wyszarzoną; tabela skuteczności per liga; przełącznik Over 0,5 działa też w FIX (ocena z prognozy 0,5 względem ligi)',
       'Przełącznik Over 1,5 / Over 0,5 pod logo (Terminarz, Wyniki, Iluminati): w trybie 0,5 „Over” = co najmniej 1 gol w 1. tercji — wyniki, nagłówki dni x/y, forma, serie i prognoza (model: połowa Poisson drużynowy, połowa średnia ligi) liczą się dla progu 0,5; oceny A–D i HOT dotyczą tylko 1,5',
       'Wybór lig działa teraz w każdej zakładce (Terminarz, Wyniki, FIX, Zależności, Skuteczność, Iluminati) i jest wspólny: zaznacz np. NHL i AHL jednocześnie; pierwszy klik wybiera jedną ligę, kolejne dodają lub odejmują, „Wszystkie” przywraca komplet. W FIX na górze są teraz widoczne przyciski lig',
       'ILUMINATI: wybór lig, sezonu i miesiąca; tabela sezony × miesiące, dzień tygodnia, dzień miesiąca, najbliższe dni oraz analiza wybranej daty (np. 20.11) sezon po sezonie z ±0/1/3 dniami i ranking dat kalendarzowych z całej historii; kolory takie jak w reszcie strony',
@@ -2767,6 +2797,80 @@ const CHANGELOG = [
     ],
   },
 ];
+
+// ---------- KUPON: zbieranie ciekawych meczów (przycisk + przy meczu), podsumowanie i kopiowanie ----------
+let COUPON = [];
+try{ COUPON = JSON.parse(localStorage.getItem('puckline_coupon')||'[]'); if(!Array.isArray(COUPON)) COUPON = []; }catch(e){ COUPON = []; }
+const cpMode = () => OV_APPLIED ? 'o05' : 'o15';
+const cpId = (key, mode) => key+'#'+(mode||cpMode());
+const cpSave = () => { try{ localStorage.setItem('puckline_coupon', JSON.stringify(COUPON)); }catch(e){} };
+function cpBtnHtml(key){
+  const on = COUPON.some(x=>x.id===cpId(key));
+  return `<button type="button" class="cp-add${on?' on':''}" data-cp="${esc2(key)}" title="${on?'Usuń z kuponu':'Dodaj do kuponu'}">${on?'✓':'+'}</button>`;
+}
+function cpFindMatch(key){
+  const [d, lg, home, away] = key.split('|'); const se = DATA && DATA.leagues[lg] && DATA.leagues[lg].seasons['2026-27']; if(!se) return null;
+  return [...(se.preseason?.matches||[]), ...(se.mainSeason?.matches||[])].find(m=>m.sortDate===d && m.home===home && m.away===away) || null;
+}
+function cpToggle(key){
+  const id = cpId(key); const i = COUPON.findIndex(x=>x.id===id);
+  if(i>=0){ COUPON.splice(i,1); }
+  else {
+    const m = cpFindMatch(key); if(!m) return;
+    const lg = key.split('|')[1]; let grade = null;
+    try{ const T = (tstCache && tstCache.byKey) ? tstCache : tstBuild(); const rr = T.byKey[key]; if(rr && rr.sig) grade = rr.sig.grade; }catch(e){}
+    COUPON.push({id, key, mode:cpMode(), lg, date:m.date, home:m.home, away:m.away, prob: m.prob!==undefined ? m.prob : null, grade, added: Date.now()});
+  }
+  cpSave(); cpRefresh();
+}
+function cpResult(x){
+  const m = cpFindMatch(x.key); if(!m || !m.played || !m.p1) return null;
+  const [a,b] = m.p1.split(':').map(Number); return (a+b) >= (x.mode==='o05' ? 1 : 2);
+}
+function cpPickLabel(x){ return x.mode==='o05' ? 'Over 0,5 P1' : 'Over 1,5 P1'; }
+function cpRefresh(){
+  const n = COUPON.length; const c = document.getElementById('cpCount'); if(c){ c.textContent = n; }
+  const fab = document.getElementById('cpFab'); if(fab) fab.classList.toggle('has', n>0);
+  document.querySelectorAll('.cp-add').forEach(b=>{ const on = COUPON.some(x=>x.id===cpId(b.dataset.cp)); b.classList.toggle('on', on); b.textContent = on ? '✓' : '+'; b.title = on ? 'Usuń z kuponu' : 'Dodaj do kuponu'; });
+  if(document.getElementById('cpOverlay').classList.contains('open')) cpRender();
+}
+function cpText(){
+  const lines = COUPON.slice().sort((a,b)=>a.key.localeCompare(b.key)).map((x,i)=>`${i+1}) ${x.date.slice(0,5)} ${x.lg}: ${x.home} – ${x.away} · ${cpPickLabel(x)}${x.prob!==null?` (${Math.round(x.prob)}%)`:''}${x.grade?` · ocena ${x.grade}`:''}`);
+  const ps = COUPON.filter(x=>x.prob!==null).map(x=>x.prob/100); const comb = ps.length ? ps.reduce((a,b)=>a*b,1) : null;
+  return `KUPON PUCKLINE (${COUPON.length})\n${lines.join('\n')}${comb!==null?`\nŁączna szansa ≈ ${(comb*100).toFixed(1)}% (kurs fair ≈ ${(1/comb).toFixed(2)})`:''}`;
+}
+function cpRender(){
+  const box = document.getElementById('cpBox'); const list = COUPON.slice().sort((a,b)=>a.key.localeCompare(b.key));
+  const ps = list.filter(x=>x.prob!==null).map(x=>x.prob/100); const comb = ps.length ? ps.reduce((a,b)=>a*b,1) : null;
+  const done = list.map(cpResult).filter(v=>v!==null); const hit = done.filter(Boolean).length;
+  box.innerHTML = `<div class="cp-head"><b>🧾 Kupon</b><span>${list.length} ${list.length===1?'typ':'typów'}</span><button class="cp-x" data-cp-close aria-label="Zamknij">✕</button></div>
+    <div class="cp-list">${list.length ? list.map(x=>{ const r = cpResult(x); return `<div class="cp-row ${r===true?'ok':r===false?'no':''}">
+      <span class="cp-lg" style="background:${leagueColor(x.lg)}">${esc2(leagueShortLabel(x.lg))}</span>
+      <div class="cp-m"><b>${esc2(x.home)} – ${esc2(x.away)}</b><small>${x.date.slice(0,5)} · ${cpPickLabel(x)}${x.grade?` · ocena ${x.grade}`:''}</small></div>
+      ${r===null ? '' : `<span class="cp-res ${r?'ok':'no'}">${r?'✔':'✘'}</span>`}
+      <span class="cp-p">${x.prob!==null?Math.round(x.prob)+'%':'—'}</span>
+      <button class="cp-del" data-cp-del="${esc2(x.id)}" aria-label="Usuń">✕</button></div>`; }).join('') : '<div class="cp-empty">Kupon jest pusty. Kliknij <b>+</b> przy meczu w Terminarzu lub FIX, żeby go dodać.</div>'}</div>
+    ${list.length ? `<div class="cp-sum">${comb!==null?`Łączna szansa ≈ <b>${(comb*100).toFixed(1)}%</b> · kurs fair ≈ <b>${(1/comb).toFixed(2)}</b> <small>(mnożenie prognoz, zakłada niezależność meczów)</small>`:'Brak prognoz dla tych meczów.'}${done.length?`<br>Rozstrzygnięte: <b>${hit}/${done.length}</b> trafione`:''}</div>
+    <div class="cp-actions"><button id="cpCopy">Kopiuj kupon</button><button id="cpDrop" class="ghost">Usuń rozegrane</button><button id="cpClear" class="ghost">Wyczyść</button></div>` : ''}`;
+  box.querySelector('[data-cp-close]').addEventListener('click', cpClose);
+  box.querySelectorAll('[data-cp-del]').forEach(b=>b.addEventListener('click', ()=>{ COUPON = COUPON.filter(x=>x.id!==b.dataset.cpDel); cpSave(); cpRefresh(); }));
+  document.getElementById('cpCopy')?.addEventListener('click', async ()=>{
+    const t = cpText(); const btn = document.getElementById('cpCopy');
+    try{ await navigator.clipboard.writeText(t); }catch(e){ const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); try{ document.execCommand('copy'); }catch(e2){} ta.remove(); }
+    btn.textContent = 'Skopiowano ✓'; setTimeout(()=>{ if(btn.isConnected) btn.textContent = 'Kopiuj kupon'; }, 1500);
+  });
+  document.getElementById('cpDrop')?.addEventListener('click', ()=>{ COUPON = COUPON.filter(x=>cpResult(x)===null); cpSave(); cpRefresh(); });
+  document.getElementById('cpClear')?.addEventListener('click', ()=>{ if(confirm('Wyczyścić cały kupon?')){ COUPON = []; cpSave(); cpRefresh(); } });
+}
+function cpOpen(){ document.getElementById('cpOverlay').classList.add('open'); cpRender(); }
+function cpClose(){ document.getElementById('cpOverlay').classList.remove('open'); }
+document.addEventListener('click', e=>{
+  const b = e.target.closest && e.target.closest('.cp-add');
+  if(b){ e.stopPropagation(); e.stopImmediatePropagation(); e.preventDefault(); cpToggle(b.dataset.cp); }
+}, true);
+document.getElementById('cpFab').addEventListener('click', cpOpen);
+document.getElementById('cpOverlay').addEventListener('click', e=>{ if(e.target.id==='cpOverlay') cpClose(); });
+cpRefresh();
 
 // ---------- DO WPISANIA — mecze bez wyniku P1: wpis ręczny albo ODWOŁANY / NIE ODBYŁ SIĘ ----------
 function warsawToday(){
@@ -3739,7 +3843,7 @@ function combinedRowHtml(m, dayKey, idPrefix, opts){
   if(!OV_APPLIED) try{
     const TBc = (tstCache.src===DATA && tstCache.byKey) ? tstCache : tstBuild();
     const rr = TBc.byKey[combKey];
-    if(rr && rr.sig) gradeBadge = `<span class="u2-g g${rr.sig.grade}" title="Ocena z zakładki FIX: ${rr.sig.grade} (suma sygnałów ${rr.sig.score>0?'+':''}${tstFmt(rr.sig.score)} pkt; historycznie Over ${tstFmt(TST_GRADES[rr.sig.grade].hist)}%)">${rr.sig.grade}</span>`;
+    if(rr && rr.sig) gradeBadge = `<span class="u2-g g${rr.sig.grade}${(TBc.lgInfo[m.league]&&!TBc.lgInfo[m.league].reliable)?' weak':''}" title="Ocena FIX: ${tstGradeNote(m.league, rr.sig.grade)}">${rr.sig.grade}</span>`;
   }catch(e){}
   const probCell = opts.badgeHtml
     ? opts.badgeHtml
@@ -3753,6 +3857,7 @@ function combinedRowHtml(m, dayKey, idPrefix, opts){
     <div class="cmb-result">${resultCell}</div>
     ${probCell}
     ${tblLinesHtml(m.league, m)}${hotLine}
+    ${cpBtnHtml(combKey)}
   </div>
   ${opts.afterRowHtml || ''}
   <div class="details" id="details-${cssKey(detailsPrefix+combKey)}"></div>`;
@@ -4311,13 +4416,60 @@ function tstBuild(){
   const base = out.rows.filter(r=>r.played && r.f.ok);
   const att = [], def = [], tempo = [];
   base.forEach(r=>{ att.push(r.f.h.att, r.f.a.att); def.push(r.f.h.def, r.f.a.def); tempo.push(r.f.tempo); });
-  out.th = base.length >= 80 ? {
-    att50:tstQuantile(att,.5), def50:tstQuantile(def,.5), def75:tstQuantile(def,.75), def25:tstQuantile(def,.25), def10:tstQuantile(def,.10),
-    tempo75:tstQuantile(tempo,.75), tempo25:tstQuantile(tempo,.25), nBase:base.length } : null;
-  out.rows.forEach(r=>{ r.sig = (out.th && r.f.ok) ? tstSignals(r, out.th, out.ctx[r.lg].histOverPct) : null; });
+  const thOf = (rs, a, d, t) => ({att50:tstQuantile(a,.5), def50:tstQuantile(d,.5), def75:tstQuantile(d,.75), def25:tstQuantile(d,.25), def10:tstQuantile(d,.10), tempo75:tstQuantile(t,.75), tempo25:tstQuantile(t,.25), nBase:rs.length});
+  out.th = base.length >= 80 ? thOf(base, att, def, tempo) : null;
+  // progi sygnałów liczone osobno dla każdej ligi (poziom bramek w lidze nie decyduje o ocenie)
+  out.thL = {};
+  const baseByLg = {}; base.forEach(r=>{ (baseByLg[r.lg] = baseByLg[r.lg] || []).push(r); });
+  Object.keys(baseByLg).forEach(lg=>{
+    const rs = baseByLg[lg]; const a=[], d=[], t=[];
+    rs.forEach(r=>{ a.push(r.f.h.att, r.f.a.att); d.push(r.f.h.def, r.f.a.def); t.push(r.f.tempo); });
+    out.thL[lg] = rs.length >= 60 ? thOf(rs, a, d, t) : out.th;
+  });
+  out.rows.forEach(r=>{
+    if(OV_APPLIED){   // tryb 0,5: ocena z prognozy modelu 0,5 względem ligi (sygnały 1,5 nie mają tu zastosowania)
+      r.sig = (r.m.prob!==undefined) ? {ids:[], up:[], down:[], score:r.m.prob, grade:'D', conf:(r.f.ok ? (r.f.nMin>=24?4:r.f.nMin>=16?3:r.f.nMin>=12?2:1) : 1), o05:true} : null;
+    } else {
+      r.sig = (out.th && r.f.ok) ? tstSignals(r, out.thL[r.lg] || out.th, null) : null;
+    }
+  });
+  tstGradeByLeague(out);
   out.byKey = {}; out.rows.forEach(r=>{ out.byKey[`${r.m.sortDate}|${r.lg}|${r.m.home}|${r.m.away}`] = r; });
   tstCache = out;
   return out;
+}
+
+// Oceny A–D liczone osobno w każdej lidze: A = najwyższe ~16% meczów ligi, B = kolejne 16%, C = kolejne 28%, D = reszta.
+// Wynik porównywany jest tylko z meczami tej samej ligi; do rozstrzygania remisów służy prognoza modelu.
+function tstGradeByLeague(out){
+  out.lgInfo = {};
+  const byLg = {}; out.rows.forEach(r=>{ if(r.sig) (byLg[r.lg] = byLg[r.lg] || []).push(r); });
+  Object.keys(byLg).forEach(lg=>{
+    const rs = byLg[lg];
+    const pr = rs.filter(r=>r.m.prob!==undefined).map(r=>r.m.prob);
+    const pm = pr.length ? pr.reduce((a,b)=>a+b,0)/pr.length : 0;
+    rs.forEach(r=>{ r.sig.sort = r.sig.score + (r.sig.o05 ? 0 : (r.m.prob!==undefined ? 0.02*(r.m.prob-pm) : 0)); });
+    const pl = rs.filter(r=>r.played);
+    const ref = (pl.length>=30 ? pl : rs).map(r=>r.sig.sort).sort((a,b)=>b-a);
+    const cut = p => ref[Math.min(ref.length-1, Math.floor(p*ref.length))];
+    const cA = cut(.16), cB = cut(.32), cC = cut(.60);
+    rs.forEach(r=>{ const v = r.sig.sort; r.sig.grade = v>=cA ? 'A' : v>=cB ? 'B' : v>=cC ? 'C' : 'D'; });
+    // statystyka na żywo w tej lidze + siła rozróżniania (AUC) wyniku względem Over
+    const stats = {A:{n:0,k:0},B:{n:0,k:0},C:{n:0,k:0},D:{n:0,k:0}};
+    pl.forEach(r=>{ const x = stats[r.sig.grade]; x.n++; if(r.m.over15) x.k++; });
+    const pos = pl.filter(r=>r.m.over15).map(r=>r.sig.sort), neg = pl.filter(r=>!r.m.over15).map(r=>r.sig.sort);
+    let auc = null;
+    if(pos.length>=10 && neg.length>=10){ let w = 0; pos.forEach(p=>neg.forEach(q=>{ w += p>q ? 1 : p===q ? 0.5 : 0; })); auc = w/(pos.length*neg.length); }
+    const base = pl.length ? pl.filter(r=>r.m.over15).length/pl.length*100 : null;
+    out.lgInfo[lg] = {stats, auc, n:pl.length, base, reliable: pl.length>=80 && auc!==null && auc>=0.54};
+  });
+}
+function tstGradeNote(lg, grade){
+  const T = (tstCache && tstCache.lgInfo) ? tstCache : null; const li = T && T.lgInfo[lg];
+  if(!li) return 'ocena względem własnej ligi';
+  const x = li.stats[grade]; const own = x.n ? `w tej lidze ocena ${grade}: Over ${x.k}/${x.n} (${tstFmt(x.k/x.n*100)}%)` : `w tej lidze brak jeszcze rozegranych meczów z oceną ${grade}`;
+  const rel = li.reliable ? '' : ` · ocena w tej lidze nie wykazuje jeszcze przewagi (AUC ${li.auc===null?'—':tstFmt(li.auc*100)+'%'}, ${li.n} meczów)`;
+  return `ocena ${grade} względem własnej ligi (A = najlepsze ~16% meczów ligi) · ${own}${rel}`;
 }
 
 function tstSignals(r, th, lgAvg){
@@ -4338,11 +4490,10 @@ function tstSignals(r, th, lgAvg){
   if(h.form5!==null && a.form5!==null && h.form5>=.6 && a.form5>=.6) ids.push('form2');
   if(h.def<=th.def25 && a.def<=th.def25) ids.push('def2');
   else if(Math.min(h.def,a.def)<=th.def10) ids.push('def1');
-  if(lgAvg!==null){ if(lgAvg>=55) ids.push('lgHi'); else if(lgAvg<=47) ids.push('lgLo'); }
   const damp = list => { const v = list.map(i=>TST_BY_ID[i].lift).sort((x,y)=>Math.abs(y)-Math.abs(x)); return v.reduce((s,x,i)=>s + (i===0?x:x*0.5), 0); };
   const up = ids.filter(i=>TST_BY_ID[i].lift>0), down = ids.filter(i=>TST_BY_ID[i].lift<0);
   const score = damp(up) + damp(down);
-  const grade = score>=TST_GRADES.A.min ? 'A' : score>=TST_GRADES.B.min ? 'B' : score>=TST_GRADES.C.min ? 'C' : 'D';
+  const grade = 'D';   // ocena nadawana później, względem ligi (tstGradeByLeague)
   const conf = f.nMin>=24 ? 4 : f.nMin>=16 ? 3 : f.nMin>=12 ? 2 : 1;
   return {ids, up, down, score, grade, conf};
 }
@@ -4361,8 +4512,9 @@ function tstRowHtml(r, T){
   const ctx = T.ctx[r.lg];
   const lgAvg = ctx.histOverPct!==null ? `<span class="tst-lg" title="Średnia Over 1,5 P1 w tej lidze (sezony historyczne, ${ctx.histN} meczów)">liga ${Math.round(ctx.histOverPct)}%</span>` : '';
   const dots = sg ? `<span class="tst-conf" title="Pewność: ilość meczów obu drużyn (bieżący sezon + połowa poprzedniego)">${[1,2,3,4].map(i=>`<i class="${i<=sg.conf?'f':''}"></i>`).join('')}</span>` : '';
-  const grade = sg ? `<span class="tst-grade g${sg.grade}" title="Suma sygnałów (pkt): ${sg.score>0?'+':''}${tstFmt(sg.score)} · historycznie ocena ${sg.grade}: Over ${tstFmt(TST_GRADES[sg.grade].hist)}%">${sg.grade}</span>` : `<span class="tst-grade gx" title="Za mało meczów obu drużyn">–</span>`;
-  const chips = sg ? (sg.ids.length ? sg.ids.map(tstChip).join('') : '<span class="tst-none">brak wyraźnych sygnałów</span>') : '<span class="tst-none">za mało danych o drużynach</span>';
+  const lgi = T.lgInfo && T.lgInfo[r.lg];
+  const grade = sg ? `<span class="tst-grade g${sg.grade}${(lgi && !lgi.reliable)?' weak':''}" title="${sg.o05?'Prognoza 0,5':'Suma sygnałów'}: ${sg.o05?tstFmt(sg.score)+'%':(sg.score>0?'+':'')+tstFmt(sg.score)+' pkt'} · ${tstGradeNote(r.lg, sg.grade)}">${sg.grade}</span>` : `<span class="tst-grade gx" title="Za mało meczów obu drużyn">–</span>`;
+  const chips = sg ? (sg.o05 ? '<span class="tst-none">ocena z prognozy 0,5 względem ligi</span>' : sg.ids.length ? sg.ids.map(tstChip).join('') : '<span class="tst-none">brak wyraźnych sygnałów</span>') : '<span class="tst-none">za mało danych o drużynach</span>';
   const pct = m.prob!==undefined ? `<span class="prob-badge ${probClass(m.prob)}" style="width:42px; padding:3px 0; font-size:11px;">${m.prob.toFixed(0)}%</span>` : '';
   return `<div class="tst-row${rc}">
     <div class="tst-l"><span class="tst-lb" style="background:${leagueColor(r.lg)}">${esc2(leagueShortLabel(r.lg))}</span><span class="tst-d">${m.date.slice(0,5)}</span></div>
@@ -4370,6 +4522,7 @@ function tstRowHtml(r, T){
       <div class="tst-tags">${tblTagHtml(r.lg, m.home)} <span class="tst-vs">vs</span> ${tblTagHtml(r.lg, m.away)} ${lgAvg}</div></div>
     <div class="tst-s">${chips}</div>
     <div class="tst-g">${res}${pct}${grade}${dots}</div>
+    ${cpBtnHtml(`${m.sortDate}|${r.lg}|${m.home}|${m.away}`)}
   </div>`;
 }
 function esc2(t){ return String(t).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
@@ -4385,12 +4538,13 @@ function renderTest(){
   // --- skuteczność ocen na żywo (rozegrane mecze sezonu 2026/27, z uwzględnieniem filtra lig)
   const played = vis.filter(r=>r.played && r.sig);
   const overAll = played.length ? played.filter(r=>r.m.over15).length/played.length*100 : 0;
-  const statFor = list => { const o = list.filter(r=>r.m.over15).length; return {n:list.length, o, pct: list.length ? o/list.length*100 : null}; };
+  const lgBase = {}; played.forEach(r=>{ const x = lgBase[r.lg] = lgBase[r.lg] || {n:0,k:0}; x.n++; if(r.m.over15) x.k++; });
+  const statFor = list => { const o = list.filter(r=>r.m.over15).length; const lift = list.length ? list.reduce((a,r)=>{ const b = lgBase[r.lg]; return a + (r.m.over15?1:0) - (b ? b.k/b.n : 0); },0)/list.length*100 : null; return {n:list.length, o, pct: list.length ? o/list.length*100 : null, lift}; };
   const G = {}; ['A','B','C','D'].forEach(g=>{ G[g] = statFor(played.filter(r=>r.sig.grade===g)); });
   const AB = statFor(played.filter(r=>r.sig.grade==='A'||r.sig.grade==='B')), CD = statFor(played.filter(r=>r.sig.grade==='C'||r.sig.grade==='D'));
-  const kpi = (title, st, hist, cls) => `<div class="tst-kpi ${cls||''}"><div class="k">${title}</div><div class="v">${fmtP(st.pct)}</div><div class="s">${st.o}/${st.n} Over${hist!==undefined?` · test hist. ${tstFmt(hist)}%`:''}</div></div>`;
+  const kpi = (title, st, hist, cls) => `<div class="tst-kpi ${cls||''}"><div class="k">${title}</div><div class="v">${fmtP(st.pct)}</div><div class="s">${st.o}/${st.n} Over${st.lift!==null && st.lift!==undefined && cls!==undefined ? ` · ${st.lift>=0?'+':''}${tstFmt(st.lift)} pp vs liga`:''}</div></div>`;
   const kpis = `<div class="tst-kpis">
-      ${kpi('Ocena A', G.A, TST_GRADES.A.hist, 'gA')}${kpi('Ocena B', G.B, TST_GRADES.B.hist, 'gB')}${kpi('A + B', AB, undefined, 'gAB')}${kpi('C + D', CD, undefined, 'gCD')}
+      ${kpi('Ocena A', G.A, 0, 'gA')}${kpi('Ocena B', G.B, 0, 'gB')}${kpi('A + B', AB, undefined, 'gAB')}${kpi('C + D', CD, undefined, 'gCD')}
       <div class="tst-kpi"><div class="k">Wszystkie</div><div class="v">${fmtP(overAll)}</div><div class="s">${played.length} meczów z oceną</div></div>
     </div>`;
 
@@ -4402,14 +4556,17 @@ function renderTest(){
   const summary = `<details class="top5-panel tst-det" id="tstDet" ${tstOpen?'open':''} style="margin-bottom:14px;">
       <summary class="top5-title">🎯 Szczegóły: jak sprawdzają się oceny i sygnały (sezon 2026/27 vs test historyczny) ${''}</summary>
       <div class="tst-sum">
-        <table class="tst-tab"><thead><tr><th>Ocena</th><th class="n">mecze</th><th class="n">Over live</th><th class="n">Over hist.</th><th class="n">% meczów hist.</th></tr></thead><tbody>
-          ${['A','B','C','D'].map(g=>`<tr><td><span class="tst-grade g${g}">${g}</span> <span class="tst-rng">${g==='A'?'≥ +9':g==='B'?'+5…+9':g==='C'?'0…+5':'< 0'} pkt</span></td><td class="n">${G[g].n}</td><td class="n">${fmtP(G[g].pct)}</td><td class="n">${tstFmt(TST_GRADES[g].hist)}%</td><td class="n">${tstFmt(TST_GRADES[g].share)}%</td></tr>`).join('')}
+        <table class="tst-tab"><thead><tr><th>Ocena</th><th class="n">mecze</th><th class="n">Over live</th><th class="n">vs liga</th></tr></thead><tbody>
+          ${['A','B','C','D'].map(g=>`<tr><td><span class="tst-grade g${g}">${g}</span> <span class="tst-rng">${g==='A'?'top 16% ligi':g==='B'?'następne 16%':g==='C'?'następne 28%':'reszta (40%)'}</span></td><td class="n">${G[g].n}</td><td class="n">${fmtP(G[g].pct)}</td><td class="n ${G[g].lift>=0?'pos':'neg'}">${G[g].lift===null?'—':(G[g].lift>=0?'+':'')+tstFmt(G[g].lift)+' pp'}</td></tr>`).join('')}
+        </tbody></table>
+        <table class="tst-tab"><thead><tr><th>Liga</th><th class="n">mecze</th><th class="n">A</th><th class="n">B</th><th class="n">C</th><th class="n">D</th><th class="n" title="Siła rozróżniania Over wynikiem oceny w tej lidze: 50% = rzut monetą">AUC</th></tr></thead><tbody>
+          ${Object.keys(T.lgInfo||{}).filter(lg=>playNowLeagueFilter.has(lg)).map(lg=>{ const li = T.lgInfo[lg]; const c = g => li.stats[g].n ? Math.round(li.stats[g].k/li.stats[g].n*100)+'%' : '—'; return `<tr><td>${esc2(leagueShortLabel(lg))}</td><td class="n">${li.n}</td><td class="n">${c('A')}</td><td class="n">${c('B')}</td><td class="n">${c('C')}</td><td class="n">${c('D')}</td><td class="n ${li.reliable?'pos':''}">${li.auc===null?'—':tstFmt(li.auc*100)+'%'}${li.reliable?' ✔':''}</td></tr>`; }).join('')}
         </tbody></table>
         <table class="tst-tab"><thead><tr><th>Sygnał</th><th class="n" title="Test historyczny: Over przy sygnale vs średnia">hist. lift</th><th class="n" title="% wszystkich meczów z tym sygnałem (historycznie)">w % meczów</th><th class="n" title="% wszystkich Overów, przy których był ten sygnał (historycznie)">w % Overów</th><th class="n">live mecze</th><th class="n">live Over</th><th class="n">live vs średnia</th></tr></thead><tbody>
           ${sigRows.map(x=>`<tr><td>${x.sg.lift>0?'<span class="pos">▲</span>':'<span class="neg">▼</span>'} ${x.sg.label}</td><td class="n ${x.sg.lift>0?'pos':'neg'}">${x.sg.lift>0?'+':''}${tstFmt(x.sg.lift)}</td><td class="n">${tstFmt(x.sg.cover)}%</td><td class="n">${tstFmt(x.sg.recall)}%</td><td class="n">${x.n}</td><td class="n">${fmtP(x.pct)}</td>${liftCell(x.pct)}</tr>`).join('')}
         </tbody></table>
       </div>
-      <div class="tst-note">Wszystko liczone z danych strony (gole P1 drużyn: bieżący sezon + połowa poprzedniego, tylko z meczów sprzed danego dnia) i przeliczane przy każdym nowym wyniku. Nie wpływa na prognozę % ani na TOP 5. „Hist.” = test na 12 158 meczach z 16 lig (średnio Over ${tstFmt(TST_HIST_BASE)}%). Suma sygnałów: najsilniejszy liczony w pełni, kolejne z połową wagi.</div>
+      <div class="tst-note">Wszystko liczone z danych strony (gole P1 drużyn: bieżący sezon + połowa poprzedniego, tylko z meczów sprzed danego dnia) i przeliczane przy każdym nowym wyniku. Nie wpływa na prognozę % ani na TOP 5. Oceny A–D są liczone osobno w każdej lidze (progi i podział 16/16/28/40% w obrębie ligi); kolumna „vs liga” to różnica Over względem średniej danej ligi. ✔ przy AUC = ocena w tej lidze realnie rozróżnia mecze (≥54% przy min. 80 meczach); przy pozostałych ligach ocena jest wyszarzona. Suma sygnałów: najsilniejszy liczony w pełni, kolejne z połową wagi.</div>
     </details>`;
 
   const chipBtn = (v, label) => `<button data-v="${v}" class="${tstGrade===v?'active':''}">${label}</button>`;
@@ -4429,7 +4586,7 @@ function renderTest(){
 
   const byDay = {}; list.forEach(r=>{ (byDay[r.m.sortDate]=byDay[r.m.sortDate]||[]).push(r); });
   const days = Object.keys(byDay).sort(); if(tstScope==='played') days.reverse();
-  const sortRows = rows => rows.sort((a,b)=>((b.sig?b.sig.score:-99)-(a.sig?a.sig.score:-99)));
+  const sortRows = rows => rows.sort((a,b)=>((b.sig?b.sig.sort:-99)-(a.sig?a.sig.sort:-99)));
   const dayInfo = rows => {
     if(tstScope==='played'){
       const x = rows.filter(r=>r.sig); const o = x.filter(r=>r.m.over15).length;
@@ -4711,7 +4868,7 @@ function renderDep(){
     const gBadge = sg ? `<span class="u2-g g${sg.grade}" title="Ocena FIX: ${sg.grade}">${sg.grade}</span>` : '';
     return `<div class="dep-qt">${h.html}${a.html}</div><div class="dep-ex">
           <div class="dep-exr"><span class="dep-lbl">Prognoza modelu</span><b>${m.prob!==undefined ? m.prob.toFixed(0)+'%' : '—'}</b></div>
-          <div class="dep-exr"><span class="dep-lbl">Ocena FIX</span>${sg ? `${gBadge} <span class="dim">suma ${sg.score>0?'+':''}${tstFmt(sg.score)} pkt · historycznie Over ${tstFmt(TST_GRADES[sg.grade].hist)}%</span>` : '<span class="dim">za mało danych</span>'}</div>
+          <div class="dep-exr"><span class="dep-lbl">Ocena FIX</span>${sg ? `${gBadge} <span class="dim">suma ${sg.score>0?'+':''}${tstFmt(sg.score)} pkt · ${tstGradeNote(lg, sg.grade)}</span>` : '<span class="dim">za mało danych</span>'}</div>
           ${hot ? `<div class="dep-exr"><span class="dep-lbl">H2H</span><span class="hot-chip">🌶️ ${hot.overs}/${hot.n}</span></div>` : ''}
           ${sg && sg.ids.length ? `<div class="dep-exr wrapx">${sg.ids.map(tstChip).join('')}</div>` : ''}
         </div>`;
