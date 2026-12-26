@@ -32,6 +32,7 @@ Użycie:
 """
 
 import argparse
+import random
 import json
 import math
 import os
@@ -731,9 +732,32 @@ def validate_data_integrity(original: dict, updated: dict):
 # MAIN
 # ----------------------------------------------------------------------------
 
+FETCH_ATTEMPTS = 3
+
+
+def fetch_with_retry(session, league_key, season_slug):
+    """
+    24score.com blokuje/ogranicza zapytania z serwerów GitHuba w sposób losowy (raz pada jedna liga,
+    raz inna), więc pojedyncza porażka nie może kończyć sprawy: ponawiamy z rosnącą przerwą i świeżą sesją.
+    Zwraca (mecze, sesja) — sesja może być nowa po ponowieniu.
+    """
+    last_err = None
+    for attempt in range(1, FETCH_ATTEMPTS + 1):
+        try:
+            return fetch_league_season_raw(session, league_key, season_slug), session
+        except Exception as e:  # sieć, HTTP 403/429/5xx, zmiana struktury strony
+            last_err = e
+            if attempt < FETCH_ATTEMPTS:
+                wait = 4 * attempt + random.uniform(0, 3)
+                print(f"[{league_key}] próba {attempt}/{FETCH_ATTEMPTS} nieudana ({type(e).__name__}: {e}) — ponawiam za {wait:.0f}s", file=sys.stderr)
+                time.sleep(wait)
+                session = requests.Session()
+    raise last_err
+
+
 def process_league(session, data, league_key):
     print(f"[{league_key}] pobieram...", file=sys.stderr)
-    raw = fetch_league_season_raw(session, league_key, CURRENT_SEASON_SLUG)
+    raw, _ = fetch_with_retry(session, league_key, CURRENT_SEASON_SLUG)
     print(f"[{league_key}] pobrano {len(raw)} meczów, merguję...", file=sys.stderr)
     league_data = data["leagues"].get(league_key)
     if league_data is None:
@@ -754,14 +778,28 @@ def main():
     original_snapshot = json.loads(json.dumps(data))  # głęboka kopia do walidacji "przed/po"
     session = requests.Session()
 
-    failures = []
+    failures = {}   # liga -> tekst błędu
     for league_key in league_keys:
         try:
             process_league(session, data, league_key)
         except Exception as e:
-            print(f"[{league_key}] BŁĄD: {e}", file=sys.stderr)
-            failures.append(league_key)
-        time.sleep(1.5)  # uprzejmy odstęp między requestami
+            print(f"[{league_key}] BŁĄD: {type(e).__name__}: {e}", file=sys.stderr)
+            failures[league_key] = f"{type(e).__name__}: {e}"
+        time.sleep(random.uniform(2.0, 3.5))  # uprzejmy, nierówny odstęp między requestami
+
+    # druga runda dla lig, które nie przeszły — po dłuższej przerwie, na świeżej sesji
+    if failures:
+        print(f"Druga runda dla: {', '.join(failures)} (za 60 s)", file=sys.stderr)
+        time.sleep(60)
+        session = requests.Session()
+        for league_key in list(failures):
+            try:
+                process_league(session, data, league_key)
+                del failures[league_key]
+            except Exception as e:
+                print(f"[{league_key}] BŁĄD (druga runda): {type(e).__name__}: {e}", file=sys.stderr)
+                failures[league_key] = f"{type(e).__name__}: {e}"
+            time.sleep(random.uniform(3.0, 5.0))
 
     try:
         validate_data_integrity(original_snapshot, data)
@@ -774,6 +812,8 @@ def main():
 
     if failures:
         print(f"Ligi z błędem (dane NIEZAKTUALIZOWANE): {', '.join(failures)}", file=sys.stderr)
+        for lg, err in failures.items():   # pojawia się w panelu Annotations w GitHub Actions
+            print(f"::warning title=Scraper {lg}::{err[:300]}")
         sys.exit(1)
 
 

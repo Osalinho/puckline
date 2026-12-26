@@ -767,6 +767,24 @@
   .cmb-row-grid .tbl-line.home .tbl-tag.cp1{justify-content:flex-start;}
   .cmb-row-grid .tbl-line.away .tbl-tag.cp1{justify-content:flex-end;}
   body.compact .cmb-row-grid{padding-top:7px; padding-bottom:7px;}
+  .rf-wrap{display:flex; flex-direction:column; align-items:flex-end; gap:6px; max-width:300px;}
+  .rf-btn{background:var(--surface2); color:var(--text); border:1px solid var(--amber); border-radius:9px; padding:7px 14px; font-size:11.5px; font-weight:700; letter-spacing:.04em; font-family:'Space Grotesk',sans-serif; cursor:pointer; display:flex; align-items:center; gap:7px;}
+  .rf-btn:hover{background:var(--amber); color:#1A1200;}
+  .rf-btn .rf-ico{font-size:15px; display:inline-block;}
+  .rf-btn.busy{pointer-events:none; opacity:.85;}
+  .rf-btn.busy .rf-ico{animation:rfspin 1s linear infinite;}
+  @keyframes rfspin{to{transform:rotate(360deg);}}
+  .rf-status{width:280px; max-width:100%; background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:10px 12px;}
+  .rf-status[hidden]{display:none;}
+  .rf-bar{height:5px; border-radius:3px; background:var(--surface2); overflow:hidden; position:relative; margin-bottom:8px;}
+  .rf-bar i{position:absolute; top:0; bottom:0; width:40%; border-radius:3px; background:var(--amber); animation:rfslide 1.3s ease-in-out infinite;}
+  .rf-status[data-state="ok"] .rf-bar i{animation:none; width:100%; background:var(--teal);}
+  .rf-status[data-state="warn"] .rf-bar i{animation:none; width:100%; background:var(--yellow);}
+  .rf-status[data-state="err"] .rf-bar i{animation:none; width:100%; background:var(--red);}
+  @keyframes rfslide{0%{left:-40%;} 100%{left:100%;}}
+  .rf-steps{display:flex; flex-wrap:wrap; gap:3px 10px; font-size:10.5px; color:var(--muted); margin-bottom:6px;}
+  .rf-steps .cur{color:var(--amber); font-weight:700;} .rf-steps .done{color:var(--teal);}
+  .rf-txt{font-size:11.5px; line-height:1.45; color:var(--text);}
   .ov-switch{margin-top:10px; width:fit-content;}
   .ilu-grid{width:100%; border-collapse:separate; border-spacing:3px; font-size:11.5px;}
   .ilu-grid th{font-family:'Space Grotesk',sans-serif; font-weight:600; color:var(--muted); font-size:10.5px; padding:4px 3px; text-align:center;}
@@ -837,6 +855,8 @@
       <div class="subtitle" id="subtitle"></div>
     </div>
     <div class="header-right" style="display:flex; flex-direction:column; align-items:flex-end; gap:8px;">
+      <div class="rf-wrap"><button class="rf-btn" id="refreshBtn" type="button"><span class="rf-ico">⟳</span> ODŚWIEŻ DANE</button>
+        <div class="rf-status" id="rfStatus" hidden><div class="rf-bar"><i></i></div><div class="rf-steps" id="rfSteps"></div><div class="rf-txt" id="rfTxt"></div></div></div>
       <button class="sync-badge" id="syncBadgeBtn" type="button"><span class="sync-dot no-config" id="syncDot"></span><span id="syncLabel">Sync: brak konfiguracji</span></button>
       <div class="season-switch" id="leagueSwitch"></div>
       <div class="country-dropdown" id="countryStrip" style="display:none;"></div>
@@ -2596,6 +2616,8 @@ const CHANGELOG = [
     date: '03.11.2026',
     title: 'Nowa zakładka DO WPISANIA + korekta ocen A–D po 2 miesiącach sezonu',
     items: [
+      'Przycisk ODŚWIEŻ DANE (u góry, w każdej zakładce): uruchamia scraper w GitHub Actions, pokazuje postęp (zlecenie, pobieranie, publikacja) i po zakończeniu sam wczytuje nowe dane; wymaga tokena z uprawnieniem Actions: Read and write',
+      'Oceny A–D (FIX i znaczki w Terminarzu) są domyślnie liczone osobno dla każdej ligi względem jej własnych meczów: A = najlepsze ~16% meczów ligi, B = kolejne 16%, C = 28%, D = reszta; progi z całej puli meczów danej ligi (rozegrane i nadchodzące), wynik = prognoza modelu i sygnały względem średniej tej ligi. Przełącznik „wszystkie razem” zostawia dawny widok z prognozy % wszystkich lig. Test zmiennych (forma, Over/Under, tempo, bramki, odpoczynek, H2H) nie znalazł w obrębie ligi niczego silniejszego niż ok. ±2 pp',
       'Widok kompaktowy w Terminarzu i FIX (przycisk „Widok” pod logo, domyślnie włączony): pod każdą drużyną jedna linia „#miejsce · bramki · forma” zamiast trzech; na komputerze mecze nadal stoją naprzeciw siebie (Gospodarz vs Gość)',
       'Panel „Typ dnia” / TOP 5: wybrany ręcznie dzień nie zostaje już na stałe (wraca do najbliższego dnia po zmianie dnia, po wyjściu z Terminarza albo przyciskiem „Wróć do najbliższego dnia”). Nowy przycisk „Motyw” w nagłówku: Ciemny (obecny), Szary, Średni i Jasny — wybór zapamiętywany w przeglądarce',
       'Kupon: przycisk + przy meczu w Terminarzu i FIX dodaje typ do kuponu (pływający przycisk 🧾 otwiera okienko): lista typów z prognozą, łączna szansa i kurs fair, kopiowanie kuponu jako tekst, ✔/✘ po rozegraniu; zapis w przeglądarce',
@@ -2838,6 +2860,81 @@ const CHANGELOG = [
     ],
   },
 ];
+
+// ---------- ODŚWIEŻ DANE: uruchamia scraper (GitHub Actions), czeka na wynik i wczytuje nowe dane ----------
+let RF_BUSY = false;
+const RF_STEPS = ['Zlecenie', 'Scraper pobiera wyniki', 'Zapis danych', 'Wczytanie'];
+function rfUi(step, text, state){
+  const box = document.getElementById('rfStatus'); box.hidden = false; box.dataset.state = state || 'run';
+  document.getElementById('rfSteps').innerHTML = RF_STEPS.map((t,i)=>`<span class="${i<step?'done':i===step?'cur':''}">${i<step?'✓':i+1}. ${t}</span>`).join('');
+  document.getElementById('rfTxt').textContent = text;
+  document.getElementById('refreshBtn').classList.toggle('busy', (state||'run')==='run');
+}
+const rfSleep = ms => new Promise(r=>setTimeout(r, ms));
+async function rfGh(path, opts){
+  const c = GITHUB_SYNC_CONFIG; const res = await fetch(`https://api.github.com/repos/${c.owner}/${c.repo}/${path}`, Object.assign({headers:{Authorization:`token ${c.token}`, Accept:'application/vnd.github+json', 'Content-Type':'application/json'}}, opts||{}));
+  return res;
+}
+async function refreshData(){
+  if(RF_BUSY) return; RF_BUSY = true;
+  const t0 = Date.now(); const el = () => { const s = Math.floor((Date.now()-t0)/1000); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); };
+  try{
+    const c = GITHUB_SYNC_CONFIG;
+    if(!c || !c.token || !c.owner || !c.repo){ rfUi(0, 'Najpierw skonfiguruj synchronizację GitHub (przycisk „Sync”). Token musi mieć uprawnienia: Contents oraz Actions — Read and write.', 'err'); openSyncModal(); return; }
+    const oldStamp = DATA && DATA.lastUpdated;
+    rfUi(0, 'Wysyłam zlecenie do GitHub…');
+    // czy scraper już nie pracuje?
+    let runId = null;
+    for(const st of ['in_progress','queued']){
+      const r0 = await rfGh(`actions/workflows/update.yml/runs?status=${st}&per_page=1`);
+      if(r0.ok){ const j = await r0.json(); if(j.workflow_runs && j.workflow_runs.length){ runId = j.workflow_runs[0].id; break; } }
+    }
+    if(!runId){
+      const res = await rfGh('actions/workflows/update.yml/dispatches', {method:'POST', body: JSON.stringify({ref: c.branch || 'main'})});
+      if(res.status===403 || res.status===404 || res.status===401){ rfUi(0, `GitHub odmówił (${res.status}). Token potrzebuje uprawnienia „Actions: Read and write” dla tego repozytorium.`, 'err'); return; }
+      if(!res.ok){ rfUi(0, 'Nie udało się uruchomić scrapera (HTTP '+res.status+').', 'err'); return; }
+      // znajdź uruchomienie
+      for(let i=0;i<20 && !runId;i++){
+        await rfSleep(3000); rfUi(0, 'Czekam, aż GitHub przyjmie zlecenie… '+el());
+        const r1 = await rfGh('actions/workflows/update.yml/runs?event=workflow_dispatch&per_page=3');
+        if(r1.ok){ const j = await r1.json(); const run = (j.workflow_runs||[]).find(x=>new Date(x.created_at).getTime() >= t0-15000); if(run) runId = run.id; }
+      }
+      if(!runId){ rfUi(0, 'Zlecenie wysłane, ale nie widzę uruchomienia. Sprawdź zakładkę Actions w GitHub.', 'err'); return; }
+    }
+    // czekaj na zakończenie
+    let conclusion = null;
+    for(let i=0;i<110;i++){
+      const r2 = await rfGh(`actions/runs/${runId}`);
+      if(r2.ok){ const j = await r2.json();
+        if(j.status==='completed'){ conclusion = j.conclusion; break; }
+        rfUi(1, (j.status==='queued' ? 'W kolejce GitHub… ' : 'Scraper pobiera wyniki ze wszystkich lig… ')+el());
+      }
+      await rfSleep(5000);
+    }
+    if(!conclusion){ rfUi(1, 'Scraper pracuje dłużej niż zwykle. Odśwież stronę za kilka minut.', 'err'); return; }
+    // czekaj aż nowy data.json będzie dostępny na stronie
+    rfUi(2, (conclusion==='success' ? 'Scraper zakończył pracę. ' : 'Scraper zakończył z ostrzeżeniem (część lig mogła się nie pobrać). ')+'Publikuję dane… '+el());
+    let fresh = null;
+    for(let i=0;i<24;i++){
+      try{ const r3 = await fetch('./data.json?v='+Date.now(), {cache:'no-store'}); if(r3.ok){ const j = await r3.json(); if(j.lastUpdated && j.lastUpdated!==oldStamp){ fresh = j; break; } } }catch(e){}
+      rfUi(2, 'Publikuję dane na stronie… '+el()); await rfSleep(7000);
+    }
+    if(!fresh){ rfUi(2, conclusion==='success' ? 'Scraper zakończył pracę, ale strona jeszcze nie ma nowych danych (albo nic się nie zmieniło). Spróbuj za chwilę.' : 'Scraper zakończył z błędem i nie dodał nowych danych.', 'err'); return; }
+    rfUi(3, 'Wczytuję nowe dane…');
+    ovRestore();
+    DATA = fresh; await loadManualResultsFromGithub();
+    Object.keys(DATA.leagues||{}).forEach(lg=>rebuildCurrentSeasonModel(lg));
+    ovClearCaches(); O05_CACHE = null;
+    renderAll();
+    rfUi(4, `Gotowe — dane z ${fresh.lastUpdated}${conclusion==='success'?'':' (część lig bez aktualizacji)'}.`, conclusion==='success' ? 'ok' : 'warn');
+    setTimeout(()=>{ if(!RF_BUSY){ const b = document.getElementById('rfStatus'); if(b && b.dataset.state!=='run') b.hidden = true; } }, 12000);
+  }catch(e){
+    rfUi(0, 'Błąd: '+(e && e.message || e), 'err');
+  }finally{
+    RF_BUSY = false; document.getElementById('refreshBtn').classList.remove('busy');
+  }
+}
+document.getElementById('refreshBtn').addEventListener('click', refreshData);
 
 // ---------- Motyw kolorystyczny (Ciemny / Szary / Średni / Jasny) ----------
 const THEMES = [['ciemny','Ciemny'],['szary','Szary'],['sredni','Średni'],['jasny','Jasny']];
@@ -4496,19 +4593,34 @@ function tstBuild(){
 
 // Oceny A–D liczone osobno w każdej lidze: A = najwyższe ~16% meczów ligi, B = kolejne 16%, C = kolejne 28%, D = reszta.
 // Wynik porównywany jest tylko z meczami tej samej ligi; do rozstrzygania remisów służy prognoza modelu.
+let FIX_GRADE_MODE = 'league';
+try{ if(localStorage.getItem('puckline_fixmode2')==='model') FIX_GRADE_MODE = 'model'; }catch(e){}
 function tstGradeByLeague(out){
   out.lgInfo = {};
+  // tryb „wg modelu”: ocena z prognozy % (A = najwyższe ~16% prognoz wszystkich lig razem) — poziom ligi jest tu najsilniejszym, sprawdzonym czynnikiem
+  let gCut = null;
+  if(FIX_GRADE_MODE==='model'){
+    const all = out.rows.filter(r=>r.sig && r.m.prob!==undefined);
+    const pl0 = all.filter(r=>r.played);
+    const ref0 = (pl0.length>=200 ? pl0 : all).map(r=>r.m.prob).sort((a,b)=>b-a);
+    if(ref0.length){ const c0 = p => ref0[Math.min(ref0.length-1, Math.floor(p*ref0.length))]; gCut = [c0(.16), c0(.32), c0(.60)]; }
+  }
   const byLg = {}; out.rows.forEach(r=>{ if(r.sig) (byLg[r.lg] = byLg[r.lg] || []).push(r); });
   Object.keys(byLg).forEach(lg=>{
     const rs = byLg[lg];
+    const ms = arr => { const m = arr.reduce((a,b)=>a+b,0)/arr.length; const sd = Math.sqrt(arr.reduce((a,b)=>a+(b-m)*(b-m),0)/arr.length) || 1; return [m, sd]; };
     const pr = rs.filter(r=>r.m.prob!==undefined).map(r=>r.m.prob);
-    const pm = pr.length ? pr.reduce((a,b)=>a+b,0)/pr.length : 0;
-    rs.forEach(r=>{ r.sig.sort = r.sig.score + (r.sig.o05 ? 0 : (r.m.prob!==undefined ? 0.02*(r.m.prob-pm) : 0)); });
+    const [pm, psd] = pr.length>=10 ? ms(pr) : [0, 1];
+    const [sm, ssd] = ms(rs.map(r=>r.sig.score));
+    // wynik w obrębie ligi: prognoza modelu i (w trybie 1,5) sygnały — oba względem średniej tej ligi
+    rs.forEach(r=>{ r.sig.sort = (r.m.prob!==undefined ? (r.m.prob-pm)/psd : 0) + (r.sig.o05 ? 0 : 0.5*(r.sig.score-sm)/ssd); });
     const pl = rs.filter(r=>r.played);
-    const ref = (pl.length>=30 ? pl : rs).map(r=>r.sig.sort).sort((a,b)=>b-a);
+    // progi A/B/C z całej puli meczów ligi (rozegrane i nadchodzące) — nie zależą od wyników
+    const ref = (rs.length>=60 ? rs : pl.length>=30 ? pl : rs).map(r=>r.sig.sort).sort((a,b)=>b-a);
     const cut = p => ref[Math.min(ref.length-1, Math.floor(p*ref.length))];
     const cA = cut(.16), cB = cut(.32), cC = cut(.60);
     rs.forEach(r=>{ const v = r.sig.sort; r.sig.grade = v>=cA ? 'A' : v>=cB ? 'B' : v>=cC ? 'C' : 'D'; });
+    if(gCut) rs.forEach(r=>{ const v = r.m.prob; r.sig.sort = v===undefined ? 0 : v; r.sig.grade = v===undefined ? 'C' : v>=gCut[0] ? 'A' : v>=gCut[1] ? 'B' : v>=gCut[2] ? 'C' : 'D'; });
     // statystyka na żywo w tej lidze + siła rozróżniania (AUC) wyniku względem Over
     const stats = {A:{n:0,k:0},B:{n:0,k:0},C:{n:0,k:0},D:{n:0,k:0}};
     pl.forEach(r=>{ const x = stats[r.sig.grade]; x.n++; if(r.m.over15) x.k++; });
@@ -4516,7 +4628,7 @@ function tstGradeByLeague(out){
     let auc = null;
     if(pos.length>=10 && neg.length>=10){ let w = 0; pos.forEach(p=>neg.forEach(q=>{ w += p>q ? 1 : p===q ? 0.5 : 0; })); auc = w/(pos.length*neg.length); }
     const base = pl.length ? pl.filter(r=>r.m.over15).length/pl.length*100 : null;
-    out.lgInfo[lg] = {stats, auc, n:pl.length, base, reliable: pl.length>=80 && auc!==null && auc>=0.54};
+    out.lgInfo[lg] = {stats, auc, n:pl.length, base, reliable: gCut ? true : (pl.length>=80 && auc!==null && auc>=0.54)};
   });
 }
 function tstGradeNote(lg, grade){
@@ -4524,6 +4636,7 @@ function tstGradeNote(lg, grade){
   if(!li) return 'ocena względem własnej ligi';
   const x = li.stats[grade]; const own = x.n ? `w tej lidze ocena ${grade}: Over ${x.k}/${x.n} (${tstFmt(x.k/x.n*100)}%)` : `w tej lidze brak jeszcze rozegranych meczów z oceną ${grade}`;
   const rel = li.reliable ? '' : ` · ocena w tej lidze nie wykazuje jeszcze przewagi (AUC ${li.auc===null?'—':tstFmt(li.auc*100)+'%'}, ${li.n} meczów)`;
+  if(FIX_GRADE_MODE==='model') return `ocena ${grade} z prognozy modelu (A = najwyższe ~16% prognoz, wszystkie ligi razem) · ${own}`;
   return `ocena ${grade} względem własnej ligi (A = najlepsze ~16% meczów ligi) · ${own}${rel}`;
 }
 
@@ -4569,7 +4682,7 @@ function tstRowHtml(r, T){
   const dots = sg ? `<span class="tst-conf" title="Pewność: ilość meczów obu drużyn (bieżący sezon + połowa poprzedniego)">${[1,2,3,4].map(i=>`<i class="${i<=sg.conf?'f':''}"></i>`).join('')}</span>` : '';
   const lgi = T.lgInfo && T.lgInfo[r.lg];
   const grade = sg ? `<span class="tst-grade g${sg.grade}${(lgi && !lgi.reliable)?' weak':''}" title="${sg.o05?'Prognoza 0,5':'Suma sygnałów'}: ${sg.o05?tstFmt(sg.score)+'%':(sg.score>0?'+':'')+tstFmt(sg.score)+' pkt'} · ${tstGradeNote(r.lg, sg.grade)}">${sg.grade}</span>` : `<span class="tst-grade gx" title="Za mało meczów obu drużyn">–</span>`;
-  const chips = sg ? (sg.o05 ? '<span class="tst-none">ocena z prognozy 0,5 względem ligi</span>' : sg.ids.length ? sg.ids.map(tstChip).join('') : '<span class="tst-none">brak wyraźnych sygnałów</span>') : '<span class="tst-none">za mało danych o drużynach</span>';
+  const chips = sg ? ((sg.o05 || FIX_GRADE_MODE==='model') ? `<span class="tst-none">ocena z prognozy modelu${r.m.prob!==undefined?': '+tstFmt(r.m.prob)+'%':''}</span>` : sg.ids.length ? sg.ids.map(tstChip).join('') : '<span class="tst-none">brak wyraźnych sygnałów</span>') : '<span class="tst-none">za mało danych o drużynach</span>';
   const pct = m.prob!==undefined ? `<span class="prob-badge ${probClass(m.prob)}" style="width:42px; padding:3px 0; font-size:11px;">${m.prob.toFixed(0)}%</span>` : '';
   return `<div class="tst-row${rc}">
     <div class="tst-l"><span class="tst-lb" style="background:${leagueColor(r.lg)}">${esc2(leagueShortLabel(r.lg))}</span><span class="tst-d">${m.date.slice(0,5)}</span></div>
@@ -4627,6 +4740,7 @@ function renderTest(){
   const chipBtn = (v, label) => `<button data-v="${v}" class="${tstGrade===v?'active':''}">${label}</button>`;
   const toolbar = `<div class="toolbar" style="margin-bottom:10px;">
       <div class="h2h-min-filter" id="tstScope"><button data-v="upcoming" class="${tstScope==='upcoming'?'active':''}">Dziś i nadchodzące</button><button data-v="played" class="${tstScope==='played'?'active':''}">Zakończone</button></div>
+      <div class="h2h-min-filter" id="tstMode" title="W lidze: A–D liczone osobno w każdej lidze, względem jej własnych meczów. Wg modelu: wszystkie ligi razem, z prognozy %."><button data-m="league" class="${FIX_GRADE_MODE==='league'?'active':''}">Oceny w lidze</button><button data-m="model" class="${FIX_GRADE_MODE==='model'?'active':''}">wszystkie razem</button></div>
       <div class="h2h-min-filter" id="tstGrade">${chipBtn('all','Wszystkie')}${chipBtn('A','A')}${chipBtn('B','B')}${chipBtn('AB','A + B')}${chipBtn('C','C')}${chipBtn('D','D')}</div>
     </div>`;
 
@@ -4662,6 +4776,7 @@ function renderTest(){
   el.innerHTML = `${leagueChipsHtml()}${kpis}${summary}${toolbar}${selInfo}<div class="fixtures-scroll">${body}</div>`;
   bindLeagueChips(el, ()=>renderTest());
   const det = el.querySelector('#tstDet'); if(det) det.addEventListener('toggle', ()=>{ tstOpen = det.open; try{ localStorage.setItem('puckline_tst_open', det.open?'1':'0'); }catch(e){} });
+  el.querySelectorAll('#tstMode button').forEach(b=>b.addEventListener('click', ()=>{ FIX_GRADE_MODE = b.dataset.m; try{ localStorage.setItem('puckline_fixmode2', FIX_GRADE_MODE); }catch(e){} tstCache = {src:null, sig:null}; renderTest(); }));
   el.querySelectorAll('#tstScope button').forEach(b=>b.addEventListener('click', ()=>{ tstScope=b.dataset.v; renderTest(); }));
   el.querySelectorAll('#tstGrade button').forEach(b=>b.addEventListener('click', ()=>{ tstGrade=b.dataset.v; renderTest(); }));
   // zwijanie/rozwijanie dni (zawartość dni zakończonych budowana dopiero przy rozwinięciu)
