@@ -1,0 +1,27 @@
+name: Jednorazowy zbior statystyk 1. tercji NHL (test)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install requests
+      - name: Zbierz dane
+        run: python backfill_nhl_p1.py
+      - name: Zapisz wynik w repo
+        run: |
+          git config user.name "puckline-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add nhl_p1_stats.json
+          git commit -m "Dane 1. tercji NHL (test)" || echo "nic do zapisania"
+          git push
