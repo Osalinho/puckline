@@ -2654,7 +2654,9 @@ const CHANGELOG = [
       'Trwałość drużyn: korelacja Over% drużyny między kolejnymi sezonami wynosi średnio ok. 0 (od -0,3 do +0,5 zależnie od ligi i pary sezonów), czyli drużyna nie ma stałej skłonności do Over w 1. tercji; to tłumaczy, dlaczego klasy A–D wewnątrz ligi różnią się tylko o kilka pp',
       'Poziom ligi jest jedynym stabilnym sygnałem i sam się zmienia między sezonami: Austria 45% → 57%, NHL 54% → 58%, AHL 54% → 49%, Szwajcaria 45% → 53%, Szwecja 43% → 53%. Test szacunku poziomu ligi (okno 150 do 1200 meczów, bieżący sezon z wygładzaniem do poprzedniego) nie wskazał lepszej metody niż dotychczasowa (różnice poniżej 0,001 logloss), dlatego wzór zostaje bez zmian',
       'W bieżącym sezonie (3892 rozegrane mecze) trafienia Over 1,5 według klasy w NHL: A 61,7%, B 57,8%, C 56,4%, D 58,6%. Przy takiej próbce różnica A i D nie jest istotna, więc pojedynczy dzień, w którym D trafia częściej niż A, mieści się w normalnej zmienności. Top 3 dnia trafia średnio 59%, Top 5 dnia 55%',
-      'Wniosek: poziom ligi to główny czynnik wyboru; klasy A–D i TOP 5 dnia dają przewagę rzędu kilku pp, nie kilkunastu. Wzór prognozy bez zmian; do kolejnej weryfikacji po następnych 1000 meczach'
+      'Wniosek: poziom ligi to główny czynnik wyboru; klasy A–D i TOP 5 dnia dają przewagę rzędu kilku pp, nie kilkunastu',
+      'NHL: dane o strzałach i karach w 1. tercji (oficjalne API NHL, 5884 mecze z 5 sezonów) poprawiły rozróżnianie meczów: AUC 0,529 (przedział 0,509–0,548) wobec ok. 0,51 przy samych bramkach; górne 20% meczów wg tego wskaźnika trafia 59%, dolne 52%. Wskaźnik = suma standaryzowanych strzałów na bramkę i kar obu drużyn (średnia z ostatnich 30 meczów, wygładzona do średniej ligi)',
+      'Prognoza NHL dla meczów jeszcze nierozegranych dostaje korektę strzałową (zwykle od -3 do +3 pp, ograniczona do ok. 3,5 pp); wartość widać w opisie podstawy modelu przy meczu. Rozegrane mecze zachowują dotychczasową prognozę, więc statystyki skuteczności pozostają uczciwe. Dane zbiera nhl_shots.py (codziennie, tylko nowe mecze) do nhl_p1_stats.json i nhl_shot_form.json'
     ]
   },
   {
@@ -3582,6 +3584,21 @@ function h2hPctForPair(lg, home, away){
   return {pct: overs/games.length*100, n: games.length};
 }
 
+var NHL_SHOT = null;
+// NHL: korekta prognozy Over 1,5 o forme strzalowa i kary w 1. tercji (sprawdzona walk-forward na 3244 meczach: AUC 0,529; poziom ligi + bramki dawaly ok. 0,51)
+function nhlShotAdj(m){
+  const F = NHL_SHOT; if(!F || !F.teams || !F.norm || !DATA.leagues.NHL) return null;
+  const tm = DATA.leagues.NHL.teamMeta || {};
+  const h = F.teams[(tm[m.home]||{}).abbr], a = F.teams[(tm[m.away]||{}).abbr];
+  if(!h || !a) return null;
+  const sog = (h.sog_f + a.sog_a) + (a.sog_f + h.sog_a);
+  const pen = (h.pen_f + a.pen_a) + (a.pen_f + h.pen_a);
+  const comp = (sog - F.norm.sog_m)/F.norm.sog_s + (pen - F.norm.pen_m)/F.norm.pen_s;
+  const adj = Math.max(-0.15, Math.min(0.15, comp * (F.beta||0.05)));
+  const p0 = m.prob/100, z = Math.log(p0/(1-p0)) + adj;
+  const p1 = 100/(1+Math.exp(-z));
+  return {prob: Math.round(p1*10)/10, pp: Math.round((p1 - m.prob)*10)/10, comp: Math.round(comp*100)/100};
+}
 function predictMatchModel(lg, home, away, currentStatsMap){
   const hidx = histIndex(lg);
   const h = teamComponents(hidx, home, 'H', currentStatsMap[home]);
@@ -3690,6 +3707,7 @@ function rebuildCurrentSeasonModelInner(lg){
     const pred = predictMatchModel(lg, m.home, m.away, currentStats);
     if(pred){
       Object.assign(m, pred);
+      if(lg==='NHL'){ const sa = nhlShotAdj(m); if(sa){ m.prob = sa.prob; m.shotAdj = sa.pp; m.modelBasis += ` + korekta strzalowa NHL (${sa.pp>=0?'+':''}${sa.pp} pp: strzaly i kary w 1. tercji)`; } }
     } else {
       delete m.prob; delete m.homePct; delete m.awayPct; delete m.homeOverallPct; delete m.awayOverallPct; delete m.components; delete m.modelBasis; delete m.dataSource;
     }
@@ -4378,6 +4396,7 @@ async function boot(){
     const res = await fetch("./data.json", {cache: "no-cache"}); // rewalidacja ETagiem: 304 gdy plik bez zmian
     if(!res.ok) throw new Error("HTTP " + res.status);
     DATA = await res.json();
+    try{ const rs = await fetch("./nhl_shot_form.json?v="+Date.now(), {cache:"no-cache"}); if(rs.ok) NHL_SHOT = await rs.json(); }catch(e){ NHL_SHOT = null; }
 
     await loadManualResultsFromGithub();
     Object.keys(DATA.leagues || {}).forEach(lg => rebuildCurrentSeasonModel(lg));
