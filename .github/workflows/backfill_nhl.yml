@@ -1,4 +1,4 @@
-name: Jednorazowy zbior statystyk 1. tercji NHL (test)
+name: Jednorazowy zbior danych NHL (strzaly, kary, bramkarze, bramki po tercjach)
 
 on:
   workflow_dispatch:
@@ -9,7 +9,7 @@ permissions:
 jobs:
   backfill:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -17,11 +17,11 @@ jobs:
           python-version: '3.12'
       - run: pip install requests
       - name: Zbierz dane
-        run: python backfill_nhl_p1.py
+        run: python nhl_shots.py
       - name: Zapisz wynik w repo
         run: |
           git config user.name "puckline-bot"
           git config user.email "actions@users.noreply.github.com"
-          git add nhl_p1_stats.json
-          git commit -m "Dane 1. tercji NHL (test)" || echo "nic do zapisania"
+          git add nhl_p1_stats.json nhl_shot_form.json
+          git commit -m "Dane NHL v2 (strzaly, kary, bramkarze)" || echo "nic do zapisania"
           git push

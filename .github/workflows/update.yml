@@ -58,6 +58,10 @@ jobs:
           fi
           exit 0
 
+      - name: Statystyki NHL z 1. tercji (strzały, kary) - tylko nowe mecze
+        continue-on-error: true
+        run: python nhl_shots.py
+
       - name: Wgraj zrzuty debug (jeśli włączone)
         if: ${{ github.event.inputs.debug == 'true' }}
         uses: actions/upload-artifact@v4
@@ -70,10 +74,11 @@ jobs:
         run: |
           git config user.name "puckline-bot"
           git config user.email "actions@users.noreply.github.com"
-          if git diff --quiet -- data.json; then
-            echo "Brak zmian w data.json, nic do commitowania."
+          git add -N nhl_p1_stats.json nhl_shot_form.json 2>/dev/null || true
+          if git diff --quiet -- data.json nhl_p1_stats.json nhl_shot_form.json; then
+            echo "Brak zmian, nic do commitowania."
           else
-            git add data.json
+            git add data.json nhl_p1_stats.json nhl_shot_form.json 2>/dev/null || git add data.json
             git commit -m "Auto-update wyników $(date -u +'%Y-%m-%d %H:%M UTC')"
             git push
           fi
