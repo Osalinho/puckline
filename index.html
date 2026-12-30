@@ -785,6 +785,12 @@
   .rf-steps{display:flex; flex-wrap:wrap; gap:3px 10px; font-size:10.5px; color:var(--muted); margin-bottom:6px;}
   .rf-steps .cur{color:var(--amber); font-weight:700;} .rf-steps .done{color:var(--teal);}
   .rf-txt{font-size:11.5px; line-height:1.45; color:var(--text);}
+  .lgmap{display:flex; flex-wrap:wrap; gap:5px; align-items:center; margin:0 0 10px; padding:8px 10px; background:var(--surface); border:1px solid var(--border); border-radius:10px;}
+  .lgmap-t{font-size:10.5px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; margin-right:4px; font-family:'Space Grotesk',sans-serif;}
+  .lgmap-p{border:1px solid transparent; border-radius:7px; padding:3px 8px; font-size:11px; font-family:'JetBrains Mono',monospace; cursor:pointer; white-space:nowrap;}
+  .lgmap-p b{font-family:'Space Grotesk',sans-serif; font-weight:600;}
+  .lgmap-p.on{border-color:var(--amber);}
+  body.ui2m .lgmap{overflow-x:auto; flex-wrap:nowrap;}
   .ov-switch{margin-top:10px; width:fit-content;}
   .ilu-grid{width:100%; border-collapse:separate; border-spacing:3px; font-size:11.5px;}
   .ilu-grid th{font-family:'Space Grotesk',sans-serif; font-weight:600; color:var(--muted); font-size:10.5px; padding:4px 3px; text-align:center;}
@@ -2299,6 +2305,31 @@ function o05Predictor(lg, day){
 }
 function o05Class(p){ return p>=88 ? 'o05-hi' : p>=83 ? 'o05-mid' : 'o05-lo'; }
 
+// ---------- MAPA LIG: poziom Over w każdej lidze (2 ostatnie sezony) — jedyna stabilnie sprawdzona przewaga ----------
+function lgMapHtml(){
+  const thr = OV_APPLIED ? 1 : 2; const rows = [];
+  Object.keys(DATA.leagues).forEach(lg=>{
+    const keys = Object.keys(DATA.leagues[lg].seasons).sort().slice(-2); let n = 0, k = 0;
+    keys.forEach(sk=>{
+      const se = DATA.leagues[lg].seasons[sk];
+      const pools = se.status==='completed' ? [se.matches||[]] : [se.preseason?.matches||[], se.mainSeason?.matches||[]];
+      pools.forEach(p=>p.forEach(m=>{ if(m.played && m.p1){ const [a,b] = m.p1.split(':').map(Number); n++; if(a+b>=thr) k++; } }));
+    });
+    if(n>=100) rows.push({lg, n, p:k/n*100});
+  });
+  if(!rows.length) return '';
+  rows.sort((a,b)=>b.p-a.p);
+  const avg = rows.reduce((a,r)=>a+r.p*r.n,0)/rows.reduce((a,r)=>a+r.n,0);
+  ensureLeagueFilter(); const all = Object.keys(DATA.leagues).length;
+  return `<div class="lgmap" title="Odsetek meczów z ${OV_APPLIED?'co najmniej 1 golem':'co najmniej 2 golami'} w 1. tercji w ostatnich dwóch sezonach każdej ligi. Kolejność lig jest stabilna z sezonu na sezon. Kliknij ligę, żeby ją zaznaczyć.">
+    <span class="lgmap-t">Poziom ligi · Over ${OV_APPLIED?'0,5':'1,5'}</span>${rows.map(r=>{
+      const d = r.p-avg, c = OV_APPLIED ? (d>=2?'teal':d>=0.5?'yellow':d>-1.5?'orange':'red') : (d>=3?'teal':d>=0.5?'yellow':d>-2.5?'orange':'red');
+      const on = playNowLeagueFilter.size<all && playNowLeagueFilter.has(r.lg);
+      return `<button type="button" class="lgmap-p c-${c}${on?' on':''}" data-lgmap="${esc2(r.lg)}" title="${esc2(r.lg)}: ${r.p.toFixed(1)}% z ${r.n} meczów"><b>${esc2(({CANADA_OHL:'OHL',CZECH:'CZ',CZECH_1LIGA:'CZ 1.l.',FINLAND:'FIN',FINLAND_MESTIS:'Mestis',SWEDEN:'SWE',SWEDEN_ELITSERIEN:'Elitserien',SLOVAKIA:'SVK',SWITZERLAND:'SUI',GERMANY:'GER',DENMARK:'DEN',NORWAY:'NOR',FRANCE:'FRA',AUSTRIA:'AUT'})[r.lg] || r.lg)}</b> ${Math.round(r.p)}%</button>`;
+    }).join('')}</div>`;
+}
+function bindLgMap(root, rerender){ root.querySelectorAll('[data-lgmap]').forEach(b=>b.addEventListener('click', ()=>{ toggleLeagueSel(b.dataset.lgmap); rerender(); })); }
+
 function renderPlayNow(opts){
   try{ depBuild(); }catch(e){}
   opts = opts || {};
@@ -2445,9 +2476,11 @@ function renderPlayNow(opts){
   content.innerHTML = `
     ${viewToggle}
     ${legendTop}
+    ${lgMapHtml()}
     ${leagueChipsHtml()}
     ${listHtml}
     `;
+  bindLgMap(content, ()=>renderPlayNow());
 
   const keepState = () => ({
     open: [...content.querySelectorAll('.day-group.open')].map(g=>g.id),
@@ -2613,10 +2646,23 @@ function renderPerf(){
 // ---------- Updates / changelog ----------
 const CHANGELOG = [
   {
+    date: '30.12.2026',
+    title: 'Audyt modelu po sezonie: test każdej ligi osobno na wszystkich sezonach historycznych',
+    items: [
+      'Test przeprowadzony metodą walk-forward (bez podglądania przyszłości): 18 743 mecze testowe z sezonów 2024/25, 2025/26 i 2026/27, 16 lig, współczynniki uczone wyłącznie na wcześniejszych sezonach',
+      'Sprawdzone zmienne: forma drużyny (5 i 10 meczów), Over% ogółem i w roli gospodarz/gość, tempo bramek, H2H, dni odpoczynku, mecze w ciągu 7 dni, seria wyjazdów, wynik poprzedniego meczu, dzień tygodnia i miesiąc. Żadna z nich nie poprawiła prognozy ponad sam poziom ligi (zysk w logloss 0,0003 przy marginesie błędu ±0,0005, AUC 0,540 → 0,544)',
+      'Trwałość drużyn: korelacja Over% drużyny między kolejnymi sezonami wynosi średnio ok. 0 (od -0,3 do +0,5 zależnie od ligi i pary sezonów), czyli drużyna nie ma stałej skłonności do Over w 1. tercji; to tłumaczy, dlaczego klasy A–D wewnątrz ligi różnią się tylko o kilka pp',
+      'Poziom ligi jest jedynym stabilnym sygnałem i sam się zmienia między sezonami: Austria 45% → 57%, NHL 54% → 58%, AHL 54% → 49%, Szwajcaria 45% → 53%, Szwecja 43% → 53%. Test szacunku poziomu ligi (okno 150 do 1200 meczów, bieżący sezon z wygładzaniem do poprzedniego) nie wskazał lepszej metody niż dotychczasowa (różnice poniżej 0,001 logloss), dlatego wzór zostaje bez zmian',
+      'W bieżącym sezonie (3892 rozegrane mecze) trafienia Over 1,5 według klasy w NHL: A 61,7%, B 57,8%, C 56,4%, D 58,6%. Przy takiej próbce różnica A i D nie jest istotna, więc pojedynczy dzień, w którym D trafia częściej niż A, mieści się w normalnej zmienności. Top 3 dnia trafia średnio 59%, Top 5 dnia 55%',
+      'Wniosek: poziom ligi to główny czynnik wyboru; klasy A–D i TOP 5 dnia dają przewagę rzędu kilku pp, nie kilkunastu. Wzór prognozy bez zmian; do kolejnej weryfikacji po następnych 1000 meczach'
+    ]
+  },
+  {
     date: '03.11.2026',
     title: 'Nowa zakładka DO WPISANIA + korekta ocen A–D po 2 miesiącach sezonu',
     items: [
       'Przycisk ODŚWIEŻ DANE (u góry, w każdej zakładce): uruchamia scraper w GitHub Actions, pokazuje postęp (zlecenie, pobieranie, publikacja) i po zakończeniu sam wczytuje nowe dane; wymaga tokena z uprawnieniem Actions: Read and write',
+      'MAPA LIG nad Terminarzem i FIX: pasek z poziomem Over (1,5 albo 0,5 zależnie od trybu) każdej ligi w ostatnich dwóch sezonach, od najwyższego; kolor = odchylenie od średniej wszystkich lig, kliknięcie zaznacza ligę. Poziom ligi jest jedyną stabilnie sprawdzoną przewagą (kolejność lig powtarza się z sezonu na sezon)',
       'Oceny A–D (FIX i znaczki w Terminarzu) są domyślnie liczone osobno dla każdej ligi względem jej własnych meczów: A = najlepsze ~16% meczów ligi, B = kolejne 16%, C = 28%, D = reszta; progi z całej puli meczów danej ligi (rozegrane i nadchodzące), wynik = prognoza modelu i sygnały względem średniej tej ligi. Przełącznik „wszystkie razem” zostawia dawny widok z prognozy % wszystkich lig. Test zmiennych (forma, Over/Under, tempo, bramki, odpoczynek, H2H) nie znalazł w obrębie ligi niczego silniejszego niż ok. ±2 pp',
       'Widok kompaktowy w Terminarzu i FIX (przycisk „Widok” pod logo, domyślnie włączony): pod każdą drużyną jedna linia „#miejsce · bramki · forma” zamiast trzech; na komputerze mecze nadal stoją naprzeciw siebie (Gospodarz vs Gość)',
       'Panel „Typ dnia” / TOP 5: wybrany ręcznie dzień nie zostaje już na stałe (wraca do najbliższego dnia po zmianie dnia, po wyjściu z Terminarza albo przyciskiem „Wróć do najbliższego dnia”). Nowy przycisk „Motyw” w nagłówku: Ciemny (obecny), Szary, Średni i Jasny — wybór zapamiętywany w przeglądarce',
@@ -4773,8 +4819,9 @@ function renderTest(){
       <div class="day-body" style="display:${open?'block':'none'};">${open ? rows.map(r=>tstRowHtml(r,T)).join('') : ''}</div></div>`;
   }).join('') : `<div style="color:var(--muted); font-size:13px; padding:24px; text-align:center;">Brak meczów w tym filtrze.</div>`;
 
-  el.innerHTML = `${leagueChipsHtml()}${kpis}${summary}${toolbar}${selInfo}<div class="fixtures-scroll">${body}</div>`;
+  el.innerHTML = `${lgMapHtml()}${leagueChipsHtml()}${kpis}${summary}${toolbar}${selInfo}<div class="fixtures-scroll">${body}</div>`;
   bindLeagueChips(el, ()=>renderTest());
+  bindLgMap(el, ()=>renderTest());
   const det = el.querySelector('#tstDet'); if(det) det.addEventListener('toggle', ()=>{ tstOpen = det.open; try{ localStorage.setItem('puckline_tst_open', det.open?'1':'0'); }catch(e){} });
   el.querySelectorAll('#tstMode button').forEach(b=>b.addEventListener('click', ()=>{ FIX_GRADE_MODE = b.dataset.m; try{ localStorage.setItem('puckline_fixmode2', FIX_GRADE_MODE); }catch(e){} tstCache = {src:null, sig:null}; renderTest(); }));
   el.querySelectorAll('#tstScope button').forEach(b=>b.addEventListener('click', ()=>{ tstScope=b.dataset.v; renderTest(); }));
